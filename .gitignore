@@ -26,3 +26,11 @@ mail-vue/dist
 .wrangler
 .venv
 git-tools.js
+
+# Local Cloudflare deployment settings and development secrets
+wrangler*.local.toml
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+!.env.example

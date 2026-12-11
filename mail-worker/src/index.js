@@ -1,5 +1,6 @@
 import app from './hono/webs';
 import { email } from './email/email';
+import { relayFetch, drainRelay } from './relay/runtime.mjs';
 import userService from './service/user-service';
 import verifyRecordService from './service/verify-record-service';
 import emailService from './service/email-service';
@@ -13,6 +14,7 @@ export default {
 	 async fetch(req, env, ctx) {
 
 		const url = new URL(req.url)
+		if (url.pathname === '/_mail-relay/v1') return relayFetch(req, env, ctx);
 
 		// WebSocket：浏览器连 /realtime，转到 MailHub Durable Object
 		if (url.pathname === '/realtime') {
@@ -45,6 +47,7 @@ export default {
 	},
 	email: email,
 	async scheduled(c, env, ctx) {
+		if (c.cron === '*/2 * * * *') return drainRelay(env, ctx);
 		if (c.cron === '*/30 * * * *') {
 			await analysisService.refreshEchartsCache({ env })
 			return;

@@ -14,7 +14,7 @@ import aiService from '../service/ai-service';
 import webhookService from '../service/webhook-service';
 import { notifyMailWs } from '../websocket/notify';
 
-export async function email(message, env, ctx) {
+export async function email(message, env, ctx, relay) {
 
 	try {
 
@@ -44,17 +44,20 @@ export async function email(message, env, ctx) {
 			return;
 		}
 
-		const reader = message.raw.getReader();
-		let content = '';
+		let email;
+		if (relay) {
+			email = await PostalMime.parse(message.raw);
+		} else {
+			const reader = message.raw.getReader();
+			let content = '';
 
-		while (true) {
-			const { done, value } = await reader.read();
-			if (done) break;
-			content += new TextDecoder().decode(value);
+			while (true) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				content += new TextDecoder().decode(value);
+			}
+			email = await PostalMime.parse(content);
 		}
-
-		const email = await PostalMime.parse(content);
-
 
 		const blockFlag = checkBlock(blackSubject, blackContent, blackFrom, email);
 
@@ -72,7 +75,7 @@ export async function email(message, env, ctx) {
 			}
 		}
 
-		if (!account && noRecipient === settingConst.noRecipient.CLOSE) {
+		if (!account && (relay || noRecipient === settingConst.noRecipient.CLOSE)) {
 			message.setReject('Recipient not found');
 			return;
 		}
@@ -141,6 +144,11 @@ export async function email(message, env, ctx) {
 			if (attachment.contentId) {
 				cidAttachments.push(attachment);
 			}
+		}
+
+		if (relay) {
+			params.content = emailService.imgReplace(params.content, cidAttachments, r2Domain);
+			return relay.commit(params, attachments);
 		}
 
 		let emailRow = await emailService.receive({ env }, params, cidAttachments, r2Domain);

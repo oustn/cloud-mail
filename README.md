@@ -134,3 +134,5 @@ cloud-mail
 ## 许可证
 
 本项目采用 [MIT](LICENSE) 许可证
+
+跨 Cloudflare 账号收件：[部署与验证说明](docs/cross-account-mail-relay.md)。

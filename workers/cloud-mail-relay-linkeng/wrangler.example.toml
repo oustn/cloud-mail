@@ -1,0 +1,20 @@
+# Example only. Copy to wrangler.local.toml and fill in your account.
+name = "cloud-mail-relay-linkeng"
+account_id = "00000000000000000000000000000000"
+main = "index.mjs"
+compatibility_date = "2025-06-04"
+workers_dev = false
+preview_urls = false
+
+addresses = ["bridge-test@source.example.net"]
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+[vars]
+RELAY_PILOT_MAILBOX = "bridge-test@source.example.net"
+RELAY_PILOT_ORIGIN = "https://mail.example.com"

@@ -14,29 +14,27 @@ import { ATT_CACHE_CONTROL, isDangerousAttType, isSafeInlineAtt } from '../utils
 
 const attService = {
 
-	async addAtt(c, attachments) {
-
-		for (let attachment of attachments) {
-
-			let metadate = {
-				contentType: isDangerousAttType(attachment.mimeType)
-					? 'application/octet-stream'
-					: attachment.mimeType,
-			}
-
-			if (attachment.contentId) {
-				metadate.cacheControl = ATT_CACHE_CONTROL
-				metadate.contentDisposition = isSafeInlineAtt(attachment.mimeType)
-					? `inline;filename=${attachment.filename}`
-					: `attachment;filename=${attachment.filename}`
-			} else {
-				metadate.contentDisposition = `attachment;filename=${attachment.filename}`
-			}
-
-			await r2Service.putObj(c, attachment.key, attachment.content, metadate);
-
+	async putReceivedBlob(c, attachment) {
+		let metadate = {
+			contentType: isDangerousAttType(attachment.mimeType)
+				? 'application/octet-stream'
+				: attachment.mimeType,
 		}
 
+		if (attachment.contentId) {
+			metadate.cacheControl = ATT_CACHE_CONTROL
+			metadate.contentDisposition = isSafeInlineAtt(attachment.mimeType)
+				? `inline;filename=${attachment.filename}`
+				: `attachment;filename=${attachment.filename}`
+		} else {
+			metadate.contentDisposition = `attachment;filename=${attachment.filename}`
+		}
+
+		await r2Service.putObj(c, attachment.key, attachment.content, metadate);
+	},
+
+	async addAtt(c, attachments) {
+		for (const attachment of attachments) await this.putReceivedBlob(c, attachment);
 		await orm(c).insert(att).values(attachments).run();
 	},
 
