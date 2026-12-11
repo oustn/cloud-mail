@@ -1,11 +1,12 @@
 import { relayEmail } from '../../mail-worker/src/relay/bridge.mjs';
+import { recipientPolicy } from '../../mail-worker/src/relay/recipients.mjs';
 export default {
  async email(message, env) {
-   const mailbox = env.RELAY_PILOT_MAILBOX?.trim().toLowerCase();
-   if (!mailbox || !env.RELAY_PILOT_ORIGIN || !/^[a-f0-9]{64}$/u.test(env.RELAY_PILOT_SECRET ?? '')) {
+   const policy = recipientPolicy(env);
+   if (!policy.domains.length || !env.RELAY_PILOT_ORIGIN || !/^[a-f0-9]{64}$/u.test(env.RELAY_PILOT_SECRET ?? '')) {
      throw new Error('Mail relay is not configured');
    }
-   if (message.to.toLowerCase() !== mailbox) {
+   if (!policy.allows(message.to)) {
      message.setReject('Not a pilot mailbox'); return;
    }
    try {

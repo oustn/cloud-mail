@@ -18,7 +18,7 @@ const mf=new Miniflare(convertV4MiniflareOptions({
   r2Buckets:{r2:'cloud-mail-test-attachments',relaySpool:'cloud-mail-private-relay-test'},
   durableObjects:{ws:{className:'MailHub',useSQLite:true}},
   bindings:{domain:['example.test','source.example.net'],admin:recipient,password:'fixture-only-pass',
-    jwt_secret:'local-test-fixture-never-production',RELAY_PILOT_ENABLED:'true',RELAY_PILOT_SECRET:secret,RELAY_PILOT_ORIGIN:origin,RELAY_PILOT_MAILBOX:recipient},
+    jwt_secret:'local-test-fixture-never-production',RELAY_PILOT_ENABLED:'true',RELAY_PILOT_SECRET:secret,RELAY_PILOT_ORIGIN:origin,RELAY_PILOT_MAILBOX:recipient,RELAY_ALLOWED_DOMAINS:['other.example.net']},
 }));
 try{
   const first=await mf.dispatchFetch(origin+'/api/setting/websiteConfig');
@@ -42,6 +42,8 @@ try{
     return mf.dispatchFetch(r.url,{method:r.method,headers:r.headers,body:await r.arrayBuffer()});
   }
   const denied=await send('not-pilot@source.example.net');
+  assert.equal((await send('unknown@excluded.example.net')).status,403);
+  assert.equal((await send('unknown@sub.other.example.net')).status,403);
   assert.equal(denied.status,422);
   const [one,two]=await Promise.all([send(recipient),send(recipient)]);
   assert.deepEqual([one.status,two.status],[204,204]);
@@ -61,5 +63,15 @@ try{
   assert.deepEqual(new Uint8Array(await blob.arrayBuffer()),Uint8Array.of(0,255,128));
   const publicRaw=await mf.dispatchFetch(origin+'/oss/relay/v1/'+row.delivery_id+'.eml');
   assert.equal(publicRaw.status,404);
-  console.log('WORKER_PILOT_OK: HMAC ingress, exact recipient, resend dedupe, attachment bytes, private spool');
+  const unknown='unknown+tag@other.example.net';
+  assert.equal((await send(unknown)).status,204);
+  assert.equal((await send(unknown)).status,204);
+  let unassigned;
+  for (let i=0;i<60;i++){
+    unassigned=await db.prepare('SELECT count(*) AS n,min(user_id) AS uid,min(account_id) AS aid,min(status) AS status FROM email WHERE to_email=?').bind(unknown).first();
+    if(unassigned?.n) break;
+    await wait(200);
+  }
+  assert.deepEqual(unassigned,{n:1,uid:0,aid:0,status:7});
+  console.log('WORKER_RELAY_OK: registered mailbox and unassigned catch-all; rejected outside zones; dedupe, attachment bytes, private spool');
 } finally{await mf.dispose();}

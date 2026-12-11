@@ -6,9 +6,11 @@ const mapping = Object.freeze({
   message_id:'messageId', user_id:'userId', account_id:'accountId',
 });
 const nullable = new Set(['send_email','name','subject','content','text','recipient']);
-export async function putMailboxMessage({ db, putAttachment, deliveryId, params, attachments = [] }) {
-  if (!/^[0-9a-f]{64}$/u.test(deliveryId) || !(params.userId > 0) || !(params.accountId > 0))
-    throw new TypeError('The bridge pilot requires an existing authorized mailbox');
+export async function putMailboxMessage({ db, putAttachment, deliveryId, params, attachments = [], allowUnassigned = false }) {
+  const assigned = params.userId > 0 && params.accountId > 0 && params.status === 0;
+  const unassigned = allowUnassigned && params.userId === 0 && params.accountId === 0 && params.status === 7;
+  if (!/^[0-9a-f]{64}$/u.test(deliveryId) || !(assigned || unassigned))
+    throw new TypeError('Invalid relay mailbox classification');
   // A completed receipt can short circuit before doing attachment writes.
   const existing = await db.prepare('SELECT email_id FROM email WHERE relay_delivery_id=?').bind(deliveryId).first();
   if (existing) return { status:'duplicate', emailId:existing.email_id };
@@ -30,8 +32,8 @@ export async function putMailboxMessage({ db, putAttachment, deliveryId, params,
   // Both SQL statements run on one D1 transaction. changes() is 1 only if the first statement inserted.
   const insert=db.prepare(`INSERT INTO email
     (${fields.join(',')},relay_delivery_id,type,status,is_del,unread)
-    VALUES (${fields.map(()=>'?').join(',')},?,0,0,0,0)
-    ON CONFLICT(relay_delivery_id) DO NOTHING`).bind(...values,deliveryId);
+    VALUES (${fields.map(()=>'?').join(',')},?,0,?,0,0)
+    ON CONFLICT(relay_delivery_id) DO NOTHING`).bind(...values,deliveryId,params.status);
   const insertAtt=db.prepare(`INSERT INTO attachments
     (email_id,user_id,account_id,key,filename,mime_type,size,type,disposition,related,content_id,encoding)
     SELECT e.email_id,e.user_id,e.account_id,

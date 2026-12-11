@@ -52,3 +52,19 @@ test('missing config or HTTP redirect is a temporary failure, not an acknowledgm
   assert.equal(send.mock.callCount(), 1);
   assert.equal(message.rejected, undefined);
 });
+
+test('catch-all uses exact zones, not subdomains or suffix lookalikes', async (t) => {
+  const catchEnv = { ...env, RELAY_ALLOWED_DOMAINS: ['source.example.net', 'other.example.net'] };
+  const send = t.mock.method(globalThis, 'fetch', async request => {
+    assert.equal(request.headers.get('x-envelope-to'), 'new+tag@other.example.net');
+    return new Response(null, { status: 204 });
+  });
+  await worker.email(fixture('new+tag@other.example.net'), catchEnv);
+  for (const address of ['new@sub.other.example.net', 'new@lookalikeother.example.net', 'new@excluded.example.net']) {
+    const denied = fixture(address);
+    await worker.email(denied, catchEnv);
+    assert.match(denied.rejected, /Not a pilot mailbox/);
+  }
+  assert.equal(send.mock.callCount(), 1);
+  await assert.rejects(worker.email(fixture(), { ...env, RELAY_ALLOWED_DOMAINS: '*' }), /array/);
+});

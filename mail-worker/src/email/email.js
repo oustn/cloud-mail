@@ -75,7 +75,7 @@ export async function email(message, env, ctx, relay) {
 			}
 		}
 
-		if (!account && (relay || noRecipient === settingConst.noRecipient.CLOSE)) {
+		if (!account && (relay ? !relay.allowUnassigned : noRecipient === settingConst.noRecipient.CLOSE)) {
 			message.setReject('Recipient not found');
 			return;
 		}
@@ -148,6 +148,7 @@ export async function email(message, env, ctx, relay) {
 
 		if (relay) {
 			params.content = emailService.imgReplace(params.content, cidAttachments, r2Domain);
+			params.status = account ? emailConst.status.RECEIVE : emailConst.status.NOONE;
 			return relay.commit(params, attachments);
 		}
 
